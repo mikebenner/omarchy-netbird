@@ -30,6 +30,18 @@ test("the palette singleton is qualified for Qt 6.12 (no bare Color.)", () => {
   }
 })
 
+test("no Unicode property escapes reach the Qt engine", () => {
+  // Qt 6.12's V4 parses `\p{L}` / `\p{N}` and then matches nothing with them,
+  // silently. The profile parser shipped with `^[\p{L}\p{N}_-]{1,64}$/u` and
+  // therefore judged every real profile table malformed, which hid the whole
+  // PROFILES section from the panel. Node runs these tests on a conforming
+  // engine, so only a source guard can keep the pattern out.
+  for (const name of ["Model.js", ...QML]) {
+    const src = code(read(name))
+    assert.doesNotMatch(src, /\\p\{/, `${name} must not depend on Unicode property escapes`)
+  }
+})
+
 test("the panel's IPC goes over the shell's own socket", () => {
   // Omarchy c231097d: ShellIpc answers on the shell socket; IpcHandler falls
   // back to the slow `qs ipc` path for every call.
@@ -102,6 +114,25 @@ test("the idle stand-in mirrors every property and function the service exposes"
   for (const m of service.matchAll(/^  function (\w+)\(/gm)) {
     assert.match(idle, new RegExp(`\\n    function ${m[1]}\\(`), `idle is missing function ${m[1]}`)
   }
+})
+
+test("an open panel announces itself once, and adopts a service that arrives late", () => {
+  // The service counts panels to decide `panelOpen`, and the PROFILES and
+  // NETWORKS reads hang off that count. A count left high by an open the idle
+  // stand-in swallowed must not silence those reads for the whole session.
+  const panel = read("Panel.qml")
+  const service = read("Service.qml")
+  assert.match(panel, /property bool _announcedOpen: false/)
+  assert.match(panel, /function announceOpen\(\)/)
+  assert.match(panel, /if \(_announcedOpen \|\| !sharedService\) return/)
+  assert.match(panel, /function announceClosed\(\)/)
+  assert.match(panel, /Component\.onDestruction: announceClosed\(\)/)
+  assert.doesNotMatch(panel, /if \(opened\) netbird\.panelOpened\(\)/)
+  const adopt = panel.slice(panel.indexOf("onSharedServiceChanged:"), panel.indexOf("onSettingsChanged:"))
+  assert.match(adopt, /if \(root\.opened\) announceOpen\(\)/, "a service handed over after the first open is adopted")
+  const opened = service.slice(service.indexOf("function panelOpened()"), service.indexOf("function panelClosed()"))
+  assert.match(opened, /openPanels \+= 1/)
+  assert.match(opened, /requestLists\(\)/, "every announcement owes a read, not only the 0-to-1 transition")
 })
 
 test("no native text input exists in the panel, open or not", () => {

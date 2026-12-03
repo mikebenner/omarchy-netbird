@@ -63,11 +63,20 @@ Item {
   property var networks: []
   property bool networksLoaded: false
   // Several panels share this service, one per monitor; the lists are owed
-  // while any of them is open.
+  // while any of them is open. Each panel announces its own open and its own
+  // close exactly once, so a panel destroyed while open cannot leave the
+  // count high and silence the reads for the rest of the session.
   property int openPanels: 0
   readonly property bool panelOpen: openPanels > 0
 
-  function panelOpened() { openPanels += 1 }
+  // The read is owed per announcement, not per 0-to-1 transition: a panel
+  // that opens while another monitor's panel is already up still deserves a
+  // fresh list, and a count that somehow missed a payback must not be able to
+  // suppress every future read.
+  function panelOpened() {
+    openPanels += 1
+    requestLists()
+  }
   function panelClosed() { openPanels = Math.max(0, openPanels - 1) }
   // Rows the user has just flipped, before the daemon has confirmed. Keyed by
   // network id, same optimistic contract as the tunnel toggle, same deadline.
@@ -323,7 +332,8 @@ Item {
   // the transition that unblocks it is what re-arms the drain. Without these
   // the obligation stayed set with nothing scheduled, and the section it owned
   // (PROFILES, after the loaded-gate went in) never came back that session.
-  onPanelOpenChanged: if (panelOpen) requestLists()
+  // The open case is handled by `panelOpened` itself, which starts the reads
+  // on every announcement rather than only on a 0-to-1 change.
   onDaemonDownChanged: if (!daemonDown && panelOpen) requestLists()
   onRunningChanged: if (running && panelOpen) requestLists()
   onInstalledChanged: if (installed && panelOpen) requestLists()

@@ -1134,8 +1134,17 @@ function readSatisfiesRequest(capturedEpoch, currentEpoch) {
 var PROFILE_HEADER_WITH_ID = /^ID(\s{2,})NAME(\s{2,})ACTIVE\s*$/
 var PROFILE_HEADER = /^NAME(\s{2,})ACTIVE\s*$/
 var PROFILE_ACTIVE_MARKER = "✓"
-// The charset `IsValidProfileFilenameStem` accepts, plus its 64-rune cap.
-var PROFILE_ID_SHAPE = /^[\p{L}\p{N}_-]{1,64}$/u
+// The charset `IsValidProfileFilenameStem` accepts, plus its 64-rune cap:
+// a letter, a digit, `_` or `-`. Spelled out in ASCII, and deliberately not
+// with a Unicode property escape: Qt's V4 parses `\p{L}` and `\p{N}` and then
+// matches nothing with them — silently, so every printed id failed this test,
+// the whole table was judged malformed, and the PROFILES section never
+// appeared in the panel. Every id the printer emits is ASCII regardless:
+// `default`, or the first eight runes of a generated hex id (`id.go:105-114`).
+// A legacy stem built from a non-ASCII display name is refused here, which
+// hides PROFILES rather than showing a list the parser cannot vouch for — the
+// same safe direction it takes for any other malformed table.
+var PROFILE_ID_SHAPE = /^[A-Za-z0-9_-]{1,64}$/
 // `id.ShortID()` prints the literal `default` or the id's first eight runes
 // (`client/internal/profilemanager/id.go:19-21,:105-114`), so the ID column
 // never holds anything longer.
