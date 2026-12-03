@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.0.3 — 2026-12-03
+
+Fixed: the PROFILES section never appeared, even with several profiles. The
+profile table's id column was validated with the Unicode property escape
+`\p{L}`, which Qt's V4 engine parses but never matches — so every printed id
+failed the check, the whole table was judged malformed, and the list was
+discarded. The charset is now ordinary ASCII: every id the printer emits is
+either `default` or eight runes of a generated hex id.
+
+Also fixed: the PROFILES and NETWORKS sections could stay missing for a whole
+session on a count that had drifted. The service decides `panelOpen` from a
+count of open panels, and the list reads hung off that count changing from
+zero to one. A panel that opened before the shell had handed the shared
+service over told the idle stand-in instead (which does nothing), and a widget
+that was destroyed while open never paid its count back — either way the count
+stayed high, `panelOpen` never changed again, and neither list was ever
+requested. The panel now announces its open exactly once per instance and pays
+it back exactly once, adopts a service that arrives after it is already open,
+and the service starts the reads on every announcement rather than only on the
+0-to-1 transition.
+
 ## 1.0.2 — 2026-10-16
 
 The peer filter no longer uses a text input at all. Typing goes through a plain focus item that only ever sees the keys you press, and the query is shown as text, so nothing in the panel subscribes to the clipboard. Replaces the 1.0.1 change, which still created the input while the search was open.

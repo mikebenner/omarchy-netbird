@@ -35,6 +35,13 @@ Panel {
   property string peerQuery: ""
   property int networkIndex: 0
   property int profileIndex: 0
+  // Whether this instance has told the shared service that it is open. The
+  // service counts panels to decide `panelOpen`, and every panel owes it one
+  // announcement and one payback. A transition alone is not enough: an open
+  // announced before the shell had handed the service over (the idle stand-in
+  // swallowed it) left the count high, `panelOpen` never changed again, and
+  // the PROFILES and NETWORKS reads were never requested for the session.
+  property bool _announcedOpen: false
   property bool relaysExpanded: false
   // Only one peer's detail is open at a time; "" means none.
   property string expandedPeerId: ""
@@ -358,8 +365,8 @@ Panel {
 
   onOpenedChanged: {
     // The service lists networks only while someone is looking at them.
-    if (opened) netbird.panelOpened()
-    else netbird.panelClosed()
+    if (opened) announceOpen()
+    else announceClosed()
     if (!opened) {
       // Transient view state does not survive a close. Without this the filter
       // field reappears on the next open, showing over an unfiltered list, and
@@ -414,11 +421,35 @@ Panel {
     }
   }
 
+  // Announce once per open, and only to a service that is actually there. The
+  // service starts the list reads from `panelOpened`, so an announcement the
+  // idle stand-in swallowed can never be recovered from `opened` alone — the
+  // panel is already open when the real service arrives. `onSharedServiceChanged`
+  // adopts that case.
+  function announceOpen() {
+    if (_announcedOpen || !sharedService) return
+    _announcedOpen = true
+    sharedService.panelOpened()
+  }
+
+  function announceClosed() {
+    if (!_announcedOpen) return
+    _announcedOpen = false
+    if (sharedService) sharedService.panelClosed()
+  }
+
   Component.onCompleted: findService()
   onBarChanged: findService()
-  onSharedServiceChanged: if (sharedService) sharedService.settings = root.settings
+  onSharedServiceChanged: {
+    if (!sharedService) return
+    sharedService.settings = root.settings
+    // The shell can hand the service over after the first open. The panel
+    // announced that open to the idle stand-in, which did nothing; tell the
+    // real service now, or the lists are never read while this panel is up.
+    if (root.opened) announceOpen()
+  }
   onSettingsChanged: if (sharedService) sharedService.settings = root.settings
-  Component.onDestruction: if (root.opened && sharedService) sharedService.panelClosed()
+  Component.onDestruction: announceClosed()
 
   Timer {
     interval: 1000

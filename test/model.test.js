@@ -1104,6 +1104,31 @@ const GO_TABLE_NO_IDS = [
 const LIVE_TABLE_WITH_IDS = "ID       NAME     ACTIVE\ndefault  default  ✓\n"
 const LIVE_TABLE = "NAME     ACTIVE\ndefault  ✓\n"
 
+// Exactly what v0.83.1 prints with two profiles: the ACTIVE marker is `*`,
+// not the `✓` 0.77.1 used, and the inactive row's name cell ends in two
+// spaces. Every id here is ASCII. The whole table was once refused because
+// the id was checked with a Unicode property escape that Qt's V4 parses but
+// never matches — the regression this fixture pins.
+const LIVE_TABLE_TWO_PROFILES = [
+  "ID        NAME     ACTIVE",
+  "default   default  ",
+  "ee4a8821  Aret     *",
+  ""
+].join("\n")
+
+test("the two-profile table 0.83 prints parses, with `*` as the marker", () => {
+  const table = Model.parseProfileTable(LIVE_TABLE_TWO_PROFILES)
+  assert.equal(table.ok, true)
+  assert.equal(table.hasIds, true)
+  assert.deepEqual(table.profiles, [
+    { id: "default", name: "default", active: false, ambiguous: false },
+    { id: "ee4a8821", name: "Aret", active: true, ambiguous: false }
+  ])
+  assert.deepEqual(Model.resolveProfileSelection(table.profiles, "default"), {
+    ok: true, reason: "", id: "default"
+  })
+})
+
 const PROFILE_TABLE = [
   "NAME          ACTIVE",
   "default       ",
